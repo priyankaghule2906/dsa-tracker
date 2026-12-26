@@ -1,188 +1,132 @@
 import { useMemo, useState } from 'react'
-import {
-  Search, Plus, ChevronDown, ChevronRight, PanelLeftClose,
-  LayoutDashboard, BookOpen, CheckCircle2, Circle, SlidersHorizontal,
-  ArrowUpDown, MoreHorizontal, Code2, FileText, ImagePlus, Save,
-  Clock3, X, Menu
-} from 'lucide-react'
 
-const initialTopics = [
-  { id: 'arrays', name: 'Array & String Patterns', icon: '▦', problems: [
-    { id: 1, number: 1, title: 'Two Sum', difficulty: 'Easy', tags: ['Array', 'Hash Table'], done: true, description: 'Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.' },
-    { id: 2, number: 3, title: 'Longest Substring Without Repeating Characters', difficulty: 'Medium', tags: ['String', 'Sliding Window'], done: false, description: 'Given a string s, find the length of the longest substring without repeating characters.' },
-    { id: 3, number: 15, title: '3Sum', difficulty: 'Medium', tags: ['Array', 'Two Pointers'], done: false, description: 'Given an integer array nums, return all the triplets [nums[i], nums[j], nums[k]] where the indices are distinct and the values sum to zero.' },
-  ]},
-  { id: 'trees', name: 'Tree DFS', icon: '⌘', problems: [
-    { id: 4, number: 104, title: 'Maximum Depth of Binary Tree', difficulty: 'Easy', tags: ['Tree', 'DFS'], done: true, description: 'Given the root of a binary tree, return its maximum depth.' },
-    { id: 5, number: 98, title: 'Validate Binary Search Tree', difficulty: 'Medium', tags: ['Tree', 'DFS'], done: false, description: 'Given the root of a binary tree, determine if it is a valid binary search tree.' },
-    { id: 6, number: 124, title: 'Binary Tree Maximum Path Sum', difficulty: 'Hard', tags: ['Tree', 'DFS'], done: false, description: 'A path in a binary tree is a sequence of nodes where each pair of adjacent nodes has an edge connecting them. Return the maximum path sum.' },
-  ]},
-  { id: 'bfs', name: 'BFS', icon: '◎', problems: [
-    { id: 7, number: 102, title: 'Binary Tree Level Order Traversal', difficulty: 'Medium', tags: ['Tree', 'BFS'], done: false, description: 'Given the root of a binary tree, return the level order traversal of its nodes values.' },
-    { id: 8, number: 200, title: 'Number of Islands', difficulty: 'Medium', tags: ['Grid', 'BFS', 'DFS'], done: false, description: 'Given an m x n 2D binary grid, count the number of islands.' },
-  ]},
-  { id: 'graphs', name: 'Graph', icon: '◈', problems: [
-    { id: 9, number: 207, title: 'Course Schedule', difficulty: 'Medium', tags: ['Graph', 'Topological Sort'], done: false, description: 'There are a total of numCourses courses. Return true if you can finish all courses.' },
-  ]},
-  { id: 'dp', name: 'Dynamic Programming', icon: '▤', problems: [
-    { id: 10, number: 70, title: 'Climbing Stairs', difficulty: 'Easy', tags: ['DP'], done: false, description: 'You are climbing a staircase. Determine how many distinct ways you can climb to the top.' },
-  ]},
-]
+const blank = []
+const slug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const uid = () => Math.random().toString(36).slice(2, 10)
 
-function App() {
-  const [topics, setTopics] = useState(initialTopics)
-  const [activeTopic, setActiveTopic] = useState('arrays')
-  const [selectedProblem, setSelectedProblem] = useState(null)
+export default function App() {
+  const [phases, setPhases] = useState(blank)
+  const [active, setActive] = useState(null)
   const [query, setQuery] = useState('')
-  const [difficulty, setDifficulty] = useState('All')
-  const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [activeTab, setActiveTab] = useState('Notes')
-  const [newTopicOpen, setNewTopicOpen] = useState(false)
-  const [newTopicName, setNewTopicName] = useState('')
-  const [newProblemOpen, setNewProblemOpen] = useState(false)
-  const [newProblemTitle, setNewProblemTitle] = useState('')
-  const [newProblemNumber, setNewProblemNumber] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [editing, setEditing] = useState(false)
+  const [theme, setTheme] = useState('dark')
+  const [status, setStatus] = useState('GitHub connection will be configured next')
+  const [draft, setDraft] = useState({ desc: '', notes: '', code: '', trace: '', difficulty: '', done: false })
+  const [imageNames, setImageNames] = useState([])
 
-  const allProblems = topics.flatMap(topic => topic.problems.map(problem => ({ ...problem, topicId: topic.id, topicName: topic.name })))
-  const completed = allProblems.filter(problem => problem.done).length
-  const progress = allProblems.length ? Math.round((completed / allProblems.length) * 100) : 0
-  const currentTopic = topics.find(topic => topic.id === activeTopic)
-  const visibleProblems = useMemo(() => {
-    const source = selectedProblem ? allProblems : (currentTopic?.problems.map(p => ({ ...p, topicId: activeTopic, topicName: currentTopic.name })) || [])
-    return source.filter(problem => {
-      const matchesQuery = (problem.title + ' ' + problem.number + ' ' + problem.tags.join(' ')).toLowerCase().includes(query.toLowerCase())
-      const matchesDifficulty = difficulty === 'All' || problem.difficulty === difficulty
-      return matchesQuery && matchesDifficulty
-    })
-  }, [topics, activeTopic, query, difficulty, selectedProblem])
+  const all = phases.flatMap(p => p.sections.flatMap(s => s.problems.map(x => ({ ...x, phaseId: p.id, sectionId: s.id, phase: p.name, section: s.name }))))
+  const current = all.find(x => x.id === active)
+  const completed = all.filter(x => x.done).length
+  const shown = useMemo(() => all.filter(x => {
+    const matches = (x.title + ' ' + x.number).toLowerCase().includes(query.toLowerCase())
+    return matches && (filter === 'all' || (filter === 'done' ? x.done : !x.done))
+  }), [phases, query, filter])
 
-  function toggleDone(problemId) {
-    setTopics(previous => previous.map(topic => ({
-      ...topic,
-      problems: topic.problems.map(problem => problem.id === problemId ? { ...problem, done: !problem.done } : problem)
-    })))
+  function updatePhase(id, fn) { setPhases(prev => prev.map(p => p.id === id ? fn(p) : p)) }
+  function updateProblem(id, fn) {
+    setPhases(prev => prev.map(p => ({ ...p, sections: p.sections.map(s => ({ ...s, problems: s.problems.map(x => x.id === id ? fn(x) : x) })) })))
+  }
+  function addPhase() {
+    const name = window.prompt('Phase name')
+    if (!name?.trim()) return
+    setPhases(p => [...p, { id: uid(), name: name.trim(), sections: [] }])
+    setStatus('Unsaved changes — GitHub saving is the next setup step')
+  }
+  function addSection(phaseId) {
+    const name = window.prompt('Section name')
+    if (!name?.trim()) return
+    updatePhase(phaseId, p => ({ ...p, sections: [...p.sections, { id: uid(), name: name.trim(), problems: [] }] }))
+    setStatus('Unsaved changes — GitHub saving is the next setup step')
+  }
+  function addProblem(phaseId, sectionId) {
+    const title = window.prompt('Problem title')
+    if (!title?.trim()) return
+    const number = window.prompt('LeetCode number (optional)') || ''
+    setPhases(prev => prev.map(p => p.id !== phaseId ? p : ({ ...p, sections: p.sections.map(s => s.id !== sectionId ? s : ({ ...s, problems: [...s.problems, { id: uid(), title: title.trim(), number, done: false, difficulty: '' }] })) })))
+    setStatus('Unsaved changes — GitHub saving is the next setup step')
+  }
+  function openProblem(problem) {
+    setActive(problem.id)
+    setDraft({ desc: problem.desc || '', notes: problem.notes || '', code: problem.code || '', trace: problem.trace || '', difficulty: problem.difficulty || '', done: !!problem.done })
+    setImageNames(problem.images || [])
+    location.hash = problem.id
+  }
+  function back() { setActive(null); location.hash = ''; }
+  function saveDraft() {
+    if (!current) return
+    updateProblem(current.id, p => ({ ...p, ...draft, images: imageNames }))
+    setStatus('Changes are in this preview only — GitHub saving is not connected yet')
+  }
+  function changeField(key, value) {
+    setDraft(d => ({ ...d, [key]: value }))
+    setStatus('Unsaved changes')
   }
 
-  function addProblem(event) {
-    event.preventDefault()
-    if (!newProblemTitle.trim()) return
-    const number = Number(newProblemNumber) || 0
-    setTopics(previous => previous.map(topic => topic.id === activeTopic ? {
-      ...topic,
-      problems: [...topic.problems, { id: Date.now(), number, title: newProblemTitle.trim(), difficulty: 'Medium', tags: [], done: false, description: '' }]
-    } : topic))
-    setNewProblemTitle('')
-    setNewProblemNumber('')
-    setNewProblemOpen(false)
-  }
-
-  function addTopic(event) {
-    event.preventDefault()
-    if (!newTopicName.trim()) return
-    const id = newTopicName.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now()
-    setTopics(previous => [...previous, { id, name: newTopicName.trim(), icon: '◇', problems: [] }])
-    setActiveTopic(id)
-    setSelectedProblem(null)
-    setNewTopicName('')
-    setNewTopicOpen(false)
-  }
-
-  return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <button className="icon-button mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle sidebar"><Menu size={18}/></button>
-          <div className="brand-mark"><Code2 size={19}/></div>
-          <span>DSA<span className="brand-light">Tracker</span></span>
-          <span className="version-pill">PERSONAL</span>
-        </div>
-        <div className="topbar-right">
-          <span className="sync-status"><span className="status-dot"/> Local preview</span>
-          <div className="avatar">P</div>
+  return <div className="tracker" data-theme={theme}>
+    <main className={active ? 'wide' : ''}>
+      <header className="top">
+        <h1>DSA Prep Tracker</h1>
+        <div className="actions">
+          {!active && <button onClick={() => setEditing(v => !v)}>{editing ? 'Done editing' : 'Edit sections'}</button>}
+          <button onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}>Light / dark</button>
+          <small role="status">{status}</small>
         </div>
       </header>
 
-      <div className="workspace">
-        {sidebarOpen && <aside className="sidebar">
-          <div className="sidebar-topline">
-            <span className="eyebrow">WORKSPACE</span>
-            <button className="icon-button subtle" onClick={() => setSidebarOpen(false)} aria-label="Collapse sidebar"><PanelLeftClose size={16}/></button>
-          </div>
-          <button className="nav-item active"><LayoutDashboard size={16}/> <span>Problem tracker</span></button>
-          <button className="nav-item"><BookOpen size={16}/> <span>Study plan</span><span className="soon">SOON</span></button>
-          <div className="sidebar-divider"/>
-          <div className="section-heading"><span>TOPICS</span><button className="icon-button subtle" title="Add topic" onClick={() => setNewTopicOpen(!newTopicOpen)}><Plus size={16}/></button></div>
-          {newTopicOpen && <form className="inline-add-form topic-add-form" onSubmit={addTopic}><input autoFocus value={newTopicName} onChange={e => setNewTopicName(e.target.value)} placeholder="New topic name" /><button type="submit" aria-label="Save topic"><CheckCircle2 size={15}/></button></form>}
-          <div className="topic-list">
-            {topics.map(topic => {
-              const count = topic.problems.length
-              const done = topic.problems.filter(p => p.done).length
-              return <button key={topic.id} className={'topic-item ' + (activeTopic === topic.id && !selectedProblem ? 'selected' : '')} onClick={() => { setActiveTopic(topic.id); setSelectedProblem(null); setQuery('') }}>
-                <span className="topic-icon">{topic.icon}</span><span className="topic-name">{topic.name}</span><span className="topic-count">{done}/{count}</span>
-              </button>
-            })}
-          </div>
-          <div className="sidebar-bottom">
-            <div className="mini-progress-head"><span>OVERALL PROGRESS</span><strong>{progress}%</strong></div>
-            <div className="progress-track"><div className="progress-fill" style={{width: progress + '%'}}/></div>
-            <div className="progress-caption">{completed} of {allProblems.length} problems completed</div>
-          </div>
-        </aside>}
-
-        <main className="main-content">
-          {selectedProblem ? (
-            <ProblemView problem={allProblems.find(p => p.id === selectedProblem)} onBack={() => setSelectedProblem(null)} activeTab={activeTab} setActiveTab={setActiveTab}/>
-          ) : (
-            <>
-              <div className="page-heading">
-                <div><div className="breadcrumb">MY WORKSPACE <ChevronRight size={12}/> TOPICS</div><h1>{currentTopic?.name || 'All problems'}</h1><p className="page-subtitle">Keep your practice organised. Small steps, consistent progress.</p></div>
-                <button className="primary-button" onClick={() => setNewProblemOpen(!newProblemOpen)}><Plus size={16}/> Add problem</button>
-              </div>
-              {newProblemOpen && <form className="inline-add-form problem-add-form" onSubmit={addProblem}><input autoFocus value={newProblemTitle} onChange={e => setNewProblemTitle(e.target.value)} placeholder="Problem title" required /><input className="number-input" type="number" value={newProblemNumber} onChange={e => setNewProblemNumber(e.target.value)} placeholder="LeetCode #" /><button className="primary-button" type="submit"><Plus size={14}/> Add</button><button className="cancel-add" type="button" onClick={() => setNewProblemOpen(false)}>Cancel</button></form>}
-              <div className="stats-row">
-                <div className="stat-card"><div className="stat-icon blue"><BookOpen size={17}/></div><div><div className="stat-value">{allProblems.length}</div><div className="stat-label">Total problems</div></div></div>
-                <div className="stat-card"><div className="stat-icon green"><CheckCircle2 size={17}/></div><div><div className="stat-value">{completed}</div><div className="stat-label">Completed</div></div></div>
-                <div className="stat-card"><div className="stat-icon amber"><Clock3 size={17}/></div><div><div className="stat-value">{allProblems.length - completed}</div><div className="stat-label">Remaining</div></div></div>
-                <div className="stat-card progress-stat"><div className="stat-progress"><span>{progress}%</span><small>COMPLETE</small></div><div className="stat-progress-track"><div style={{width: progress + '%'}}/></div></div>
-              </div>
-              <div className="list-toolbar">
-                <div className="search-wrap"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search problems, tags..." /><kbd>⌘ K</kbd></div>
-                <div className="toolbar-right"><div className="filter-wrap"><SlidersHorizontal size={15}/><select value={difficulty} onChange={e => setDifficulty(e.target.value)}><option>All</option><option>Easy</option><option>Medium</option><option>Hard</option></select><ChevronDown size={13}/></div><button className="secondary-button" onClick={() => setDifficulty('All')}><ArrowUpDown size={15}/> Reset</button></div>
-              </div>
-              <div className="problem-table">
-                <div className="table-header"><span className="col-status">STATUS</span><span className="col-problem">PROBLEM</span><span className="col-difficulty">DIFFICULTY</span><span className="col-tags">PATTERNS</span><span className="col-action"/></div>
-                {visibleProblems.map(problem => <div className="problem-row" key={problem.id}>
-                  <button className="status-check" onClick={() => toggleDone(problem.id)} aria-label={problem.done ? 'Mark incomplete' : 'Mark complete'}>{problem.done ? <CheckCircle2 size={18} className="checked"/> : <Circle size={18}/>}</button>
-                  <button className="problem-title-cell" onClick={() => setSelectedProblem(problem.id)}><span className="problem-number">{problem.number ? problem.number + '.' : '—'}</span><span className="problem-title">{problem.title}</span><ChevronRight size={15} className="row-chevron"/></button>
-                  <span className={'difficulty ' + problem.difficulty.toLowerCase()}>{problem.difficulty}</span>
-                  <div className="tag-list">{problem.tags.map(tag => <span className="tag" key={tag}>{tag}</span>)}</div>
-                  <button className="icon-button row-more" title="More actions"><MoreHorizontal size={17}/></button>
+      {!active ? <section>
+        <div className="summary">{completed} of {all.length} problems completed</div>
+        <progress value={completed} max={all.length || 1}/>
+        <div className="filters">
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search problems" aria-label="Search problems"/>
+          <select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Filter problems">
+            <option value="all">All problems</option><option value="todo">Not done</option><option value="done">Done</option>
+          </select>
+        </div>
+        {editing && <p><button onClick={addPhase}>+ Phase</button></p>}
+        {phases.length === 0 && <div className="empty"><h2>Your tracker is ready</h2><p>Add a phase to start organising your DSA problems. Your reference layout will appear here as you build your sections.</p>{!editing && <button onClick={() => setEditing(true)}>Edit sections</button>}</div>}
+        {phases.map(phase => {
+          const phaseProblems = phase.sections.flatMap(s => s.problems)
+          const phaseShown = phase.sections.some(s => s.problems.some(x => shown.some(y => y.id === x.id)))
+          if ((query || filter !== 'all') && !phaseShown) return null
+          return <section key={phase.id}>
+            <h2>{phase.name}
+              {editing && <span className="edit-tools"><button onClick={() => { const name = window.prompt('Rename phase', phase.name); if (name?.trim()) updatePhase(phase.id, p => ({ ...p, name: name.trim() })) }}>Rename</button><button onClick={() => addSection(phase.id)}>+ Section</button><button onClick={() => { if (window.confirm('Delete this phase and its problems?')) setPhases(p => p.filter(x => x.id !== phase.id)) }}>Delete</button></span>}
+            </h2>
+            {phase.sections.map(section => {
+              const rows = section.problems.filter(x => shown.some(y => y.id === x.id))
+              if ((query || filter !== 'all') && !rows.length) return null
+              return <details key={section.id} open>
+                <summary>{section.name}<span>{section.problems.filter(x => x.done).length}/{section.problems.length}</span></summary>
+                {editing && <p className="edit-tools"><button onClick={() => addProblem(phase.id, section.id)}>+ Problem</button><button onClick={() => { const name = window.prompt('Rename section', section.name); if (name?.trim()) updatePhase(phase.id, p => ({ ...p, sections: p.sections.map(s => s.id === section.id ? { ...s, name: name.trim() } : s) })) }}>Rename section</button><button onClick={() => { if (window.confirm('Delete this section and its problems?')) updatePhase(phase.id, p => ({ ...p, sections: p.sections.filter(s => s.id !== section.id) })) }}>Delete section</button></p>}
+                {rows.map(problem => <div className={'row ' + (problem.done ? 'done' : '')} key={problem.id}>
+                  <input type="checkbox" checked={problem.done} aria-label={'Completed ' + problem.title} onChange={e => updateProblem(problem.id, p => ({ ...p, done: e.target.checked }))}/>
+                  <a href={'#' + problem.id} onClick={e => { e.preventDefault(); openProblem({ ...problem, phase: phase.name, section: section.name }) }}>{problem.title}</a>
+                  {problem.difficulty && <span className={'difficulty ' + problem.difficulty.toLowerCase()}>{problem.difficulty}</span>}
+                  {editing && <button onClick={() => { if (window.confirm('Delete this problem?')) updatePhase(phase.id, p => ({ ...p, sections: p.sections.map(s => s.id === section.id ? { ...s, problems: s.problems.filter(x => x.id !== problem.id) } : s) })) }}>Delete</button>}
                 </div>)}
-                {visibleProblems.length === 0 && <div className="empty-state"><Search size={22}/><strong>No problems found</strong><span>Try another search or change the difficulty filter.</span></div>}
-              </div>
-              <div className="table-footer"><span>Showing {visibleProblems.length} of {selectedProblem ? 1 : (currentTopic?.problems.length || 0)} problems</span><span>Changes are currently stored in this preview only.</span></div>
-            </>
-          )}
-        </main>
-      </div>
-    </div>
-  )
-}
-
-function ProblemView({ problem, onBack, activeTab, setActiveTab }) {
-  if (!problem) return <div className="empty-state"><strong>Problem not found</strong><button className="secondary-button" onClick={onBack}>Back to tracker</button></div>
-  return <div className="problem-workspace">
-    <div className="problem-topline"><button className="back-link" onClick={onBack}>← Back to problems</button><span className="breadcrumb">PROBLEM WORKSPACE</span></div>
-    <div className="problem-detail-heading"><div><div className="problem-id-label">LEETCODE #{problem.number || '—'}</div><h1>{problem.title}</h1><div className="detail-meta"><span className={'difficulty ' + problem.difficulty.toLowerCase()}>{problem.difficulty}</span>{problem.tags.map(tag => <span className="tag" key={tag}>{tag}</span>)}</div></div><button className="secondary-button"><MoreHorizontal size={16}/> Actions</button></div>
-    <div className="detail-grid">
-      <section className="detail-panel description-panel"><div className="panel-heading"><h3>Problem description</h3><span className="panel-label">OVERVIEW</span></div><p>{problem.description || 'Add the problem description here.'}</p><div className="description-placeholder"><FileText size={17}/><span>Full statement and examples can be added in the problem notes.</span></div></section>
-      <section className="detail-panel notes-panel"><div className="tabs">{['Notes', 'Java solution', 'Trace'].map(tab => <button key={tab} className={'tab ' + (activeTab === tab ? 'active' : '')} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
-        {activeTab === 'Notes' && <div className="editor-area"><div className="editor-tools"><span>MARKDOWN NOTES</span><button className="icon-button subtle" title="Add image"><ImagePlus size={16}/></button></div><textarea placeholder={'## Intuition\nWrite your approach here...\n\n## Key observations\n- \n\n## Complexity\n- Time: O(?)\n- Space: O(?)'} /><div className="editor-footer"><span>Notes editor preview</span><span><Save size={13}/> Auto-save coming next</span></div></div>}
-        {activeTab === 'Java solution' && <div className="code-placeholder"><div className="code-toolbar"><span><Code2 size={14}/> JAVA</span><span>Solution workspace</span></div><pre>{'class Solution {\n    public void solve() {\n        // Add your Java solution here\n    }\n}'}</pre></div>}
-        {activeTab === 'Trace' && <div className="trace-placeholder"><div className="trace-icon"><BookOpen size={20}/></div><strong>Walk through your solution</strong><p>Add an example input and trace the important variables step by step.</p><button className="secondary-button">Add trace</button></div>}
-      </section>
-    </div>
+              </details>
+            })}
+            {editing && phase.sections.length === 0 && <p><button onClick={() => addSection(phase.id)}>+ Add section</button></p>}
+          </section>
+        })}
+      </section> : <section id="note">
+        <p><a href="#" onClick={e => { e.preventDefault(); saveDraft(); back() }}>← All problems</a></p>
+        <div className="split">
+          <div className="left">
+            <h1>{current?.title}</h1><small>{current?.phase} · {current?.section}</small>
+            <h2>Problem</h2><textarea value={draft.desc} onChange={e => changeField('desc', e.target.value)} placeholder="Paste or type the problem description"/>
+          </div>
+          <div>
+            <p className="metadata"><label><input type="checkbox" checked={draft.done} onChange={e => changeField('done', e.target.checked)}/> Completed</label><label>Difficulty <select value={draft.difficulty} onChange={e => changeField('difficulty', e.target.value)}><option value="">Not set</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label></p>
+            <h2>Intuition and approach</h2><textarea value={draft.notes} onChange={e => changeField('notes', e.target.value)} placeholder="Write your intuition and approach here"/>
+            <h2>Java solution</h2><textarea className="code" value={draft.code} onChange={e => changeField('code', e.target.value)} spellCheck="false" placeholder="Paste your Java solution here"/>
+            <h2>Trace (dry run)</h2><textarea className="code" value={draft.trace} onChange={e => changeField('trace', e.target.value)} spellCheck="false" placeholder="Trace your solution step by step"/>
+            <h2>Other images</h2><p><small>Image attachment support will be connected with GitHub storage in the next step.</small></p>
+            <button onClick={saveDraft}>Save changes in preview</button>
+          </div>
+        </div>
+      </section>}
+    </main>
   </div>
 }
-
-export default App
