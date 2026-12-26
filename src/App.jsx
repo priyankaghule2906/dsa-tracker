@@ -37,6 +37,11 @@ function App() {
   const [difficulty, setDifficulty] = useState('All')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [activeTab, setActiveTab] = useState('Notes')
+  const [newTopicOpen, setNewTopicOpen] = useState(false)
+  const [newTopicName, setNewTopicName] = useState('')
+  const [newProblemOpen, setNewProblemOpen] = useState(false)
+  const [newProblemTitle, setNewProblemTitle] = useState('')
+  const [newProblemNumber, setNewProblemNumber] = useState('')
 
   const allProblems = topics.flatMap(topic => topic.problems.map(problem => ({ ...problem, topicId: topic.id, topicName: topic.name })))
   const completed = allProblems.filter(problem => problem.done).length
@@ -58,14 +63,28 @@ function App() {
     })))
   }
 
-  function addProblem() {
-    const title = window.prompt('Problem title')
-    if (!title?.trim()) return
-    const number = Number(window.prompt('LeetCode problem number (optional)') || 0)
+  function addProblem(event) {
+    event.preventDefault()
+    if (!newProblemTitle.trim()) return
+    const number = Number(newProblemNumber) || 0
     setTopics(previous => previous.map(topic => topic.id === activeTopic ? {
       ...topic,
-      problems: [...topic.problems, { id: Date.now(), number, title: title.trim(), difficulty: 'Medium', tags: [], done: false, description: '' }]
+      problems: [...topic.problems, { id: Date.now(), number, title: newProblemTitle.trim(), difficulty: 'Medium', tags: [], done: false, description: '' }]
     } : topic))
+    setNewProblemTitle('')
+    setNewProblemNumber('')
+    setNewProblemOpen(false)
+  }
+
+  function addTopic(event) {
+    event.preventDefault()
+    if (!newTopicName.trim()) return
+    const id = newTopicName.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now()
+    setTopics(previous => [...previous, { id, name: newTopicName.trim(), icon: '◇', problems: [] }])
+    setActiveTopic(id)
+    setSelectedProblem(null)
+    setNewTopicName('')
+    setNewTopicOpen(false)
   }
 
   return (
@@ -92,10 +111,8 @@ function App() {
           <button className="nav-item active"><LayoutDashboard size={16}/> <span>Problem tracker</span></button>
           <button className="nav-item"><BookOpen size={16}/> <span>Study plan</span><span className="soon">SOON</span></button>
           <div className="sidebar-divider"/>
-          <div className="section-heading"><span>TOPICS</span><button className="icon-button subtle" title="Add topic" onClick={() => {
-            const name = window.prompt('Topic name')
-            if (name?.trim()) { const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-'); setTopics([...topics, { id, name: name.trim(), icon: '◇', problems: [] }]); setActiveTopic(id); setSelectedProblem(null) }
-          }}><Plus size={16}/></button></div>
+          <div className="section-heading"><span>TOPICS</span><button className="icon-button subtle" title="Add topic" onClick={() => setNewTopicOpen(!newTopicOpen)}><Plus size={16}/></button></div>
+          {newTopicOpen && <form className="inline-add-form topic-add-form" onSubmit={addTopic}><input autoFocus value={newTopicName} onChange={e => setNewTopicName(e.target.value)} placeholder="New topic name" /><button type="submit" aria-label="Save topic"><CheckCircle2 size={15}/></button></form>}
           <div className="topic-list">
             {topics.map(topic => {
               const count = topic.problems.length
@@ -119,8 +136,9 @@ function App() {
             <>
               <div className="page-heading">
                 <div><div className="breadcrumb">MY WORKSPACE <ChevronRight size={12}/> TOPICS</div><h1>{currentTopic?.name || 'All problems'}</h1><p className="page-subtitle">Keep your practice organised. Small steps, consistent progress.</p></div>
-                <button className="primary-button" onClick={addProblem}><Plus size={16}/> Add problem</button>
+                <button className="primary-button" onClick={() => setNewProblemOpen(!newProblemOpen)}><Plus size={16}/> Add problem</button>
               </div>
+              {newProblemOpen && <form className="inline-add-form problem-add-form" onSubmit={addProblem}><input autoFocus value={newProblemTitle} onChange={e => setNewProblemTitle(e.target.value)} placeholder="Problem title" required /><input className="number-input" type="number" value={newProblemNumber} onChange={e => setNewProblemNumber(e.target.value)} placeholder="LeetCode #" /><button className="primary-button" type="submit"><Plus size={14}/> Add</button><button className="cancel-add" type="button" onClick={() => setNewProblemOpen(false)}>Cancel</button></form>}
               <div className="stats-row">
                 <div className="stat-card"><div className="stat-icon blue"><BookOpen size={17}/></div><div><div className="stat-value">{allProblems.length}</div><div className="stat-label">Total problems</div></div></div>
                 <div className="stat-card"><div className="stat-icon green"><CheckCircle2 size={17}/></div><div><div className="stat-value">{completed}</div><div className="stat-label">Completed</div></div></div>
